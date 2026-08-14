@@ -1,5 +1,7 @@
 # dsh-approval-comment
 
+![dsh-approval-comment](docs/images/banner.png)
+
 DSH（DeepSeek Harness）Web 审批增强插件：**无感替代内置审批窗口**，支持「拒绝并附言」，并在拒绝后**终止当前回合**、让模型**重新结合附言思考**。
 
 - 纯 host + client 双半区插件，零第三方依赖、零构建步骤（纯 JS）。
