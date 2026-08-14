@@ -1,4 +1,4 @@
-# 设计文档：dsh-approval-plugin
+# 设计文档：dsh-approval-comment
 
 ## 1. 目标与形态
 
@@ -102,3 +102,7 @@ conversation.composer 链 priority:0（内置面板 priority:1）→ 本插件�
 - **允许+附言时原命令先执行**：审批语义是"批准本次调用"，附言无法改写已定参数，故原命令（旧参数）会先执行，模型再据附言自动修正（grant-next 放行）。若要求"完全跳过旧参数执行"，需上游支持改参数后执行。
 - 审批面板标题用 `reason`（或"工具 X 请求越权执行"），内置面板的命令原文展示未复刻。
 - 无审批 UI（非 web 场景）时，应答链回退 `unavailable`，行为与现状一致。
+
+## 9. 声明
+
+本项目代码及文档由 deepseek-v4-pro 模型生成。

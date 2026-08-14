@@ -1,4 +1,4 @@
-// Contract validation for the dsh-approval-plugin package. Pure Node built-ins,
+// Contract validation for the dsh-approval-comment package. Pure Node built-ins,
 // no dependencies, no subprocess — safe to run in CI and under sandboxing.
 //
 // It asserts the wiring the dsh runtime relies on, so a broken package fails
@@ -34,7 +34,7 @@ ok(patch.includes(`name: ${name}`), `cordis.patch.yml: must insert the row with 
 ok(/insert:/.test(patch), 'cordis.patch.yml: must contain an insert block')
 
 const host = readFileSync(join(root, 'lib/index.js'), 'utf8')
-ok(host.includes("export const name = 'dsh-approval-plugin'"), 'lib/index.js: must export name')
+ok(host.includes("export const name = 'dsh-approval-comment'"), 'lib/index.js: must export name')
 ok(host.includes('export function apply'), 'lib/index.js: must export apply')
 ok(host.includes("'approval/request'"), "lib/index.js: must observe 'approval/request'")
 ok(host.includes('prepend: true'), 'lib/index.js: approval listener must prepend (run before the web answerer)')
@@ -57,7 +57,7 @@ if (failures.length > 0) {
   process.exit(1)
 }
 
-console.log(`[check] dsh-approval-plugin@${pkg.version} — all ${name ? '' : ''}contracts satisfied`)
+console.log(`[check] dsh-approval-comment@${pkg.version} — all ${name ? '' : ''}contracts satisfied`)
 console.log(`[check]   host entry : lib/index.js`)
 console.log(`[check]   client half: lib/client.js (platform=web)`)
 console.log(`[check]   patch layer: cordis.patch.yml (insert ${name})`)

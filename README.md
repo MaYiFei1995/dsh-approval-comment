@@ -1,4 +1,4 @@
-# dsh-approval-plugin
+# dsh-approval-comment
 
 DSH（DeepSeek Harness）Web 审批增强插件：**无感替代内置审批窗口**，支持「拒绝并附言」，并在拒绝后**终止当前回合**、让模型**重新结合附言思考**。
 
@@ -25,7 +25,7 @@ DSH（DeepSeek Harness）Web 审批增强插件：**无感替代内置审批窗�
 
 - 附言通过「插话（steer）」注入当前回合，模型在下一步立即读到并据此行动；拒绝与附言都留在 transcript 中，手动停止后也不丢上下文。
 
-## 安装
+## 安装与卸载
 
 ### 方式一：GitHub Release（远程，推荐）
 
@@ -33,20 +33,10 @@ DSH（DeepSeek Harness）Web 审批增强插件：**无感替代内置审批窗�
 2. 目标设备执行：
 
 ```powershell
-dsh plugin --profile web add https://github.com/<owner>/<repo>/releases/download/v0.1.0/dsh-approval-plugin-0.1.0.tgz
+dsh plugin --profile web add https://github.com/<owner>/<repo>/releases/download/v0.1.0/dsh-approval-comment-0.1.0.tgz
 ```
 
-### 方式二：本地文件夹 / 拷贝
-
-```powershell
-# 本机（插件目录绝对路径）
-dsh plugin --profile web add C:\path\to\dsh-approval-plugin
-
-# 或相对路径（锚定到执行命令的目录）
-dsh plugin --profile web add dsh-approval-plugin
-```
-
-### 方式三：git 源
+### 方式二：git 源
 
 ```powershell
 dsh plugin --profile web add git+https://github.com/<owner>/<repo>.git
@@ -58,14 +48,16 @@ dsh plugin --profile web add git+https://github.com/<owner>/<repo>.git
 安装后重启 `dsh web`（`Ctrl+C` 后重新 `dsh web`）即可生效。验证：
 
 ```powershell
-dsh --profile web --dump-config   # 应能看到 approval-plugin 行
+dsh --profile web --dump-config   # 应能看到 approval-comment 行
 ```
 
-卸载：
+### 卸载
 
 ```powershell
-dsh plugin --profile web remove dsh-approval-plugin
+dsh plugin --profile web remove dsh-approval-comment
 ```
+
+卸载后重启 `dsh web` 生效；可用 `dsh --profile web --dump-config` 确认 `approval-comment` 行已移除。若曾从 GitHub Release 安装，删除 profile 里 `package.json` 对应的依赖条目即可（`dsh plugin remove` 会一并清理）。
 
 ## 工作原理
 
@@ -98,7 +90,7 @@ dsh plugin --profile web remove dsh-approval-plugin
 ```powershell
 npm run check   # 契约校验（host/client 半区、package.json、cordis.patch.yml 的挂载契约）
 npm run build   # 别名：同 check（本插件纯 JS，无需转译）
-npm pack        # 产出 dsh-approval-plugin-<version>.tgz（上传到 GitHub Release 即可）
+npm pack        # 产出 dsh-approval-comment-<version>.tgz（上传到 GitHub Release 即可）
 ```
 
 > 仓库自带 GitHub Actions：`push` 时跑语法+契约校验并产出 tarball；推 `v*` tag 时自动把
@@ -123,6 +115,10 @@ npm pack        # 产出 dsh-approval-plugin-<version>.tgz（上传到 GitHub Re
 - **允许+附言时原命令先执行**：审批语义是"批准本次调用"，附言无法改写已定参数，故旧参数命令先执行，模型再据附言自动修正（grant-next 放行）。要完全跳过旧参数需上游支持改参执行。
 - 若目标设备无可用审批 UI（非 web 场景），应答链回退为 `unavailable`，行为与现状一致。
 - 客户端半区改动后需浏览器硬刷新（非 dev 模式无热更新）。
+
+## 声明
+
+本项目代码及文档由 deepseek-v4-pro 模型生成。
 
 ## License
 

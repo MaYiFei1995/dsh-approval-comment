@@ -1,5 +1,5 @@
 {
-  "name": "dsh-approval-plugin",
+  "name": "dsh-approval-comment",
   "version": "0.1.0",
   "description": "DSH Web 审批增强插件：无感替代审批窗口，支持「拒绝并附言」；拒绝后终止当前回合工作，并重新结合附言思考。",
   "type": "module",

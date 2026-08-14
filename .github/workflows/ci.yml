@@ -25,7 +25,7 @@ jobs:
       - name: Upload tarball
         uses: actions/upload-artifact@v4
         with:
-          name: dsh-approval-plugin
+          name: dsh-approval-comment
           path: '*.tgz'
 
   release:
