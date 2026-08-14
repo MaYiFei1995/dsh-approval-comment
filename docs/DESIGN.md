@@ -2,33 +2,43 @@
 
 ## 1. 目标与形态
 
-修复 DSH Web 审批的两个缺陷：
+替换 DSH Web 内置审批窗口，实现带「say some 附言」的四象限审批语义：
 
-1. 点「拒绝」后模型继续猜测、换方案（应停止等待）；
-2. 拒绝不可附言，且手动停止后拒绝不进模型上下文（应可附言、可持久）。
+| | 允许一次 | 拒绝 |
+|---|---|---|
+| **无附言** | 继续执行 | 中断任务（停止，等待下一条指令） |
+| **有附言** | 附言一并生效并继续，**一次审批完成** | 据附言调整并**自动继续**（不停止），**一次审批完成** |
 
 形态：独立 dsh bundle 插件（host + client 双半区），装进 `$DSH_HOME/profiles/web`，核心升级不覆盖，可经 GitHub Release / 文件夹 / git 分发。
 
 ## 2. 架构总览
 
 ```
-                    ┌──────────────────────────── host ────────────────────────────┐
-审批请求 ──► approval/request 前置监听(prepend) ──next()──► 内置 web 应答器(展示审批UI)
-                  ▲  观察 outcome，rejected/cancelled 时记录 agent.id               │
-                  └──────────────────────────────────────────────────────────────┘
-                    工具结果 = "the user rejected tool X"  →  loop 提议续步
-                    ┌──────────────────────────────────────────────────────────────┐
-agent/pre-step 守卫：该 agent 刚被拒绝 → 返回 { kind: 'reject' } → 当前回合终止      │
-  - 附言已排队(nextTurn) → 循环认领附言 → 新回合：模型重新结合附言思考               │
-  - 无附言 → 模型停止，等待用户下一条指令                                          │
-                    └──────────────────────────────────────────────────────────────┘
+                     ┌──────────────────────────── host ─────────────────────────────┐
+审批请求 ──► approval/request 前置监听(prepend)
+               │  grantNext 命中？→ 直接 allowed-once（一次性放行，不弹窗）
+               │  否则 next() ──► 内置 web 应答器（展示审批 UI，等用户决定）
+               │  outcome 返回后：
+               │    · rejected/cancelled → rejected.add(agent.id)
+               │    · 有附言（agent.inbox.hasPending）→ grantNext.add(agent.id)
+               └────────────────────────────────────────────────────────────────────┘
 
-                    ┌────────────────────────── client ────────────────────────────┐
-conversation.composer 链 priority:0（内置面板 priority:1）→ 本插件面板胜出          │
-  UI：警示条 + 工具名 + 附言文本框 + [拒绝][允许一次]                              │
-  拒绝时：conversation.send(附言) 排队 → respond({outcome:'rejected'})             │
-                    └──────────────────────────────────────────────────────────────┘
+工具结果 = "the user rejected tool X"（仅拒绝时）→ loop 提议续步
+                     ┌──────────────────────────────────────────────────────────────┐
+agent/pre-step 守卫：rejected.has(agent.id)?
+   ├─ 本步 messages 含 user 消息（附言已 steer 进来）→ 放行：模型据附言调整并自动继续
+   └─ 无附言 → { kind: 'reject' } 终止当前回合（停止等待）
+                     └──────────────────────────────────────────────────────────────┘
+
+                     ┌────────────────────────── client ────────────────────────────┐
+conversation.composer 链 priority:0（内置面板 priority:1）→ 本插件面板胜出（无感替代）
+  UI：警示条 + 工具名 + 附言 textarea + [拒绝][允许一次]
+  submit(outcome)：附言非空 → session.prompt([{type:text,text}], 'steer')（失败回退 queue）
+                    → pending.respond({ok:true, value:{sessionId, approvalId, outcome}})
+                     └──────────────────────────────────────────────────────────────┘
 ```
+
+**grant-next（一次性放行）**：用户附言即表达"据附言调整"意图；模型据附言重新发起的越权调用由 grant-next 自动放行一次，使整次交互**只弹一次审批窗**。只放行紧接着的一次，之后恢复逐次审批。
 
 ## 3. 关键契约（均已在本机核对源码）
 
@@ -46,9 +56,18 @@ conversation.composer 链 priority:0（内置面板 priority:1）→ 本插件�
 
 ## 4. host 半区（lib/index.js）
 
-- `ctx.on('approval/request', handler, {prepend:true})`：`await next()` 委托内置应答器，观察 outcome，`rejected`/`cancelled` 时把 `req.agent.id` 记入 `Set`。
-- `ctx.on('agent/pre-step', handler)`：`await next()` 后若 `decision.kind === 'enter'` 且该 agent 在拒绝集内 → 清除标记；若本步 `payload.messages` 已含 role=`user` 的消息（附言以 steer 送达）则放行，否则返回 `{kind:'reject'}` 终止回合。
-- 附言以 `session.prompt(…, 'steer')` 注入 next-step，会被 claim 进下一步的 `payload.messages` → 守卫放行，模型据附言调整并自动继续；纯拒绝无附言 → 守卫终止。
+状态：`rejected`（纯拒绝集）、`grantNext`（一次性放行集）。
+
+- `ctx.on('approval/request', handler, {prepend:true})`：
+  1. 若 `grantNext.has(agent.id)` → 清除并返回 `allowed-once`（一次性放行，不弹窗）。
+  2. 否则 `await next()` 委托内置应答器，观察 outcome。
+  3. `rejected`/`cancelled` → `rejected.add(agent.id)`。
+  4. 若 outcome 为 `allowed-once`/`rejected` 且 `agent.inbox.hasPending`（附言已 steer）→ `grantNext.add(agent.id)`。
+- `ctx.on('agent/pre-step', handler)`：`await next()` 后若 `decision.kind === 'enter'` 且 agent 在 `rejected` 集内 → 清除标记；本步 `payload.messages` 含 role=`user` 消息（附言）则放行，否则 `{kind:'reject'}` 终止回合。
+
+时序要点：
+- 附言经 `session.prompt(…,'steer')` 注入 next-step，会在下一步被 claim 进 `payload.messages` → 守卫据此放行。
+- 模型据附言重新发起的越权调用命中 grant-next → 自动放行，完成"一次审批"。
 
 ## 5. client 半区（lib/client.js）
 
@@ -67,10 +86,17 @@ conversation.composer 链 priority:0（内置面板 priority:1）→ 本插件�
 
 ## 7. 验证清单
 
-1. 拒绝（无附言）→ 当前回合终止，模型不再调用工具、不猜测。
-2. 拒绝并附言 → 附言经 steer 注入当前回合，模型据附言调整并**自动继续**（不停止）。
-3. 允许并附言 → 附言一并生效，模型在下一步据附言调整并继续。
+1. ✅ **允许并附言** → 附言一并生效，模型据附言自动调整，且**只弹一次审批窗**（grant-next 放行后续调整调用）。—— 已通过（写 hello → 附言 Hallo → 一次审批，最终 Hallo）。
+2. **拒绝并附言** → 附言经 steer 注入，模型据附言调整并**自动继续**（不停止），一次审批完成。—— 待验证（场景 2）。
+3. **拒绝（无附言）** → 当前回合终止，模型不再调用工具、不猜测。—— 待验证（场景 3）。
 4. 拒绝/附言后手动停止 → 新请求模型仍记得（transcript 持久）。
 5. 允许一次 / 纯拒绝 / 取消不回归；`policy='never'` 不触发守卫。
 6. 核心升级后插件仍工作；`dsh plugin` 装/卸干净。
 7. GitHub Release 远程安装到第二台设备后功能一致。
+
+## 8. 已知边界与权衡
+
+- **grant-next 是一次性授权**：只放行紧随其后的那一次越权调用；用户附言后若模型未立即越权调整，该授权会残留到下一次越权（放行一次）。风险可控（放行一次、且源于用户主动附言），如需更严可加 turn 号校验。
+- **允许+附言时原命令先执行**：审批语义是"批准本次调用"，附言无法改写已定参数，故原命令（旧参数）会先执行，模型再据附言自动修正（grant-next 放行）。若要求"完全跳过旧参数执行"，需上游支持改参数后执行。
+- 审批面板标题用 `reason`（或"工具 X 请求越权执行"），内置面板的命令原文展示未复刻。
+- 无审批 UI（非 web 场景）时，应答链回退 `unavailable`，行为与现状一致。

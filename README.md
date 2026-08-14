@@ -71,7 +71,7 @@ dsh plugin --profile web remove dsh-approval-plugin
 
 | 半区 | 文件 | 作用 |
 |---|---|---|
-| host | `lib/index.js` | `approval/request` 前置监听观察拒绝结果；`agent/pre-step` 守卫：纯拒绝 → `{ kind: 'reject' }` 终止回合；拒绝+附言 → 放行让模型据附言调整继续 |
+| host | `lib/index.js` | `approval/request` 前置监听：观察拒绝结果 + **grant-next 一次性放行**（附言后模型据附言调整的越权调用不再弹窗）；`agent/pre-step` 守卫：纯拒绝 → `{ kind: 'reject' }` 终止回合，拒绝+附言 → 放行 |
 | client | `lib/client.js` | 以 `conversation.composer` 链 `priority: 0` 顶替内置审批面板，新增附言框；允许/拒绝时若有附言，先经 `session.prompt(…, 'steer')` 注入附言再应答 |
 
 时序（拒绝并附言）：
@@ -84,9 +84,10 @@ dsh plugin --profile web remove dsh-approval-plugin
       b) 应答 rejected → 工具结果 = the user rejected tool "X"（核心文本，不可改）
   → agent/pre-step 守卫：检测到刚被拒绝，且本步消息里有附言 → 放行（不终止）
   → 模型读到「拒绝 + 附言」→ 据附言调整并自动继续
+  → 调整的越权调用命中 grant-next → 自动放行，不再弹第二次审批窗
 ```
 
-允许并附言：附言同样以 steer 注入，工具照常执行，模型在下一步读到附言并据此调整。
+允许并附言：附言同样以 steer 注入，工具照常执行，模型在下一步读到附言并据此调整；调整调用由 grant-next 自动放行，**全程只弹一次审批窗**。
 
 无附言的纯「拒绝」：守卫返回 `{ kind: 'reject' }` 终止当前回合；模型停止并等待你的下一条指令。
 
@@ -118,6 +119,8 @@ npm pack        # 产出 dsh-approval-plugin-<version>.tgz（上传到 GitHub Re
 ## 已知边界
 
 - 审批面板以 `reason`（或"工具 X 请求越权执行"）为标题；内置面板额外显示的命令原文未复刻（需复用会话内部 helper，属于非必要）。
+- **grant-next 是一次性授权**：只放行附言后紧接着的那一次越权调用；若模型未立即越权调整，该授权会残留到下一次越权（放行一次）。源于用户主动附言，风险可控。
+- **允许+附言时原命令先执行**：审批语义是"批准本次调用"，附言无法改写已定参数，故旧参数命令先执行，模型再据附言自动修正（grant-next 放行）。要完全跳过旧参数需上游支持改参执行。
 - 若目标设备无可用审批 UI（非 web 场景），应答链回退为 `unavailable`，行为与现状一致。
 - 客户端半区改动后需浏览器硬刷新（非 dev 模式无热更新）。
 
