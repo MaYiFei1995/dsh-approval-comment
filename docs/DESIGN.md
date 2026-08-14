@@ -42,21 +42,21 @@ conversation.composer 链 priority:0（内置面板 priority:1）→ 本插件�
 | `agent` 有 `inbox`（`nextTurn`/`nextStep`、`hasPending`、`append/prepend`）与 `session.events` | `dsh-agent/inbox` |
 | client 半区：`dsh.client{platform:'web', inject:[...]}` + `exports["./client"]`，bundle 以 `window.__ModuleLoader__.load({id, factory})` 注册，factory 返回 `{apply, inject}` | `dsh-client-modules`（node+browser） |
 | `conversation.composer` 链按 priority 取首个 select 匹配者；内置 `ApprovalPanel` priority 1 | `dsh-client-web-react` `renderOutletContent`、`dsh-client-ui-conversation` |
-| 客户端经 `sessions.scope(id).get('conversation').send(text)` 发送用户消息 | `dsh-client-ui-conversation` `scopedConversation` |
+| 客户端经 `sessions.binding(id).session.prompt(content, 'steer'|'queue')` 发送用户消息 | `dsh-client-runtime` `session.d.ts` |
 
 ## 4. host 半区（lib/index.js）
 
 - `ctx.on('approval/request', handler, {prepend:true})`：`await next()` 委托内置应答器，观察 outcome，`rejected`/`cancelled` 时把 `req.agent.id` 记入 `Set`。
-- `ctx.on('agent/pre-step', handler)`：`await next()` 后若 `decision.kind === 'enter'` 且该 agent 在拒绝集内 → 清除标记；若本步消息已含新用户消息（附言以 steering 方式送达的情况）则放行，否则返回 `{kind:'reject'}` 终止回合。
-- 附言以 `conversation.send`（排队 nextTurn）送达时，本步消息不含附言 → 守卫终止当前回合 → 循环认领附言开新回合。两种送达方式均正确。
+- `ctx.on('agent/pre-step', handler)`：`await next()` 后若 `decision.kind === 'enter'` 且该 agent 在拒绝集内 → 清除标记；若本步 `payload.messages` 已含 role=`user` 的消息（附言以 steer 送达）则放行，否则返回 `{kind:'reject'}` 终止回合。
+- 附言以 `session.prompt(…, 'steer')` 注入 next-step，会被 claim 进下一步的 `payload.messages` → 守卫放行，模型据附言调整并自动继续；纯拒绝无附言 → 守卫终止。
 
 ## 5. client 半区（lib/client.js）
 
 - `select({interactions}) = interactions.find(i => i.kind === 'approval')`。
 - `ctx.slots.register({name:'conversation.composer', select, priority:0}, Panel)` 顶替内置面板。
 - 面板：警示条 + 工具名/`reason` + 附言 textarea + [拒绝][允许一次]。
-- 拒绝：附言非空则先 `sessions.scope(sessionId).get('conversation').send(附言)`，再 `pending.respond({ok:true, value:{sessionId, approvalId, outcome:'rejected'}})`；发送失败仍拒绝（决策不丢）。
-- `inject: ['slots','sessions']`；`dsh.client.inject: ['@deepseek-ai/dsh-client-ui-conversation']` 保证 conversation 先 apply（slot 已声明、conversation 服务已提供）。
+- 允许/拒绝统一走 `submit(outcome)`：附言非空则先 `sessions.binding(sessionId).session.prompt([{type:'text',text}], 'steer')`（失败回退 `'queue'`），再 `pending.respond({ok:true, value:{sessionId, approvalId, outcome}})`；送达失败仍应答（决策不丢）。
+- `inject: ['slots','sessions']`；`dsh.client.inject: ['@deepseek-ai/dsh-client-ui-conversation']` 保证 conversation 先 apply（slot 已声明）。
 
 ## 6. 分发
 
@@ -68,8 +68,9 @@ conversation.composer 链 priority:0（内置面板 priority:1）→ 本插件�
 ## 7. 验证清单
 
 1. 拒绝（无附言）→ 当前回合终止，模型不再调用工具、不猜测。
-2. 拒绝并附言 → 附言出现在对话流，模型在下一回合结合附言思考。
-3. 拒绝/附言后手动停止 → 新请求模型仍记得（transcript 持久）。
-4. 允许一次 / 纯拒绝 / 取消不回归；`policy='never'` 不触发守卫。
-5. 核心升级后插件仍工作；`dsh plugin` 装/卸干净。
-6. GitHub Release 远程安装到第二台设备后功能一致。
+2. 拒绝并附言 → 附言经 steer 注入当前回合，模型据附言调整并**自动继续**（不停止）。
+3. 允许并附言 → 附言一并生效，模型在下一步据附言调整并继续。
+4. 拒绝/附言后手动停止 → 新请求模型仍记得（transcript 持久）。
+5. 允许一次 / 纯拒绝 / 取消不回归；`policy='never'` 不触发守卫。
+6. 核心升级后插件仍工作；`dsh plugin` 装/卸干净。
+7. GitHub Release 远程安装到第二台设备后功能一致。

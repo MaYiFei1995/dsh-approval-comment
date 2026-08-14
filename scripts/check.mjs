@@ -47,7 +47,9 @@ ok(client.includes("name: 'conversation.composer'"), 'lib/client.js: must regist
 ok(client.includes('priority: 0'), 'lib/client.js: must register at priority 0 (shadow the built-in panel)')
 ok(client.includes('rejected'), 'lib/client.js: must be able to answer "rejected"')
 ok(client.includes('allowed-once'), 'lib/client.js: must be able to answer "allowed-once"')
-ok(client.includes('send('), 'lib/client.js: must deliver the comment via the conversation send path')
+ok(client.includes('prompt('), 'lib/client.js: must deliver the comment via the session prompt path')
+ok(client.includes("'steer'"), 'lib/client.js: must steer the comment into the running turn')
+ok(client.includes("'queue'"), 'lib/client.js: must fall back to a queued turn when steering is unavailable')
 
 if (failures.length > 0) {
   console.error(`[check] ${failures.length} contract failure(s):`)
