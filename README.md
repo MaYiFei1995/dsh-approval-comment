@@ -28,6 +28,10 @@ DSH（DeepSeek Harness）Web 审批增强插件：**无感替代内置审批窗�
 
 - 附言通过「插话（steer）」注入当前回合，模型在下一步立即读到并据此行动；拒绝与附言都留在 transcript 中，手动停止后也不丢上下文。
 
+  ![审批窗口：附言框 + 允许一次 / 拒绝](docs/images/screenshot-approval-panel.png)
+
+  ![拒绝并附言后，模型据附言调整（改写到工作目录）](docs/images/screenshot-reject-with-comment.png)
+
 ## 安装与卸载
 
 ### 方式一：GitHub Release（远程，推荐）
