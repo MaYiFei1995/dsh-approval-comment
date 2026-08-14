@@ -38,7 +38,7 @@ conversation.composer 链 priority:0（内置面板 priority:1）→ 本插件�
                      └──────────────────────────────────────────────────────────────┘
 ```
 
-**grant-next（一次性放行）**：用户附言即表达"据附言调整"意图；模型据附言重新发起的越权调用由 grant-next 自动放行一次，使整次交互**只弹一次审批窗**。只放行紧接着的一次，之后恢复逐次审批。
+**grant-next（一次性放行，回合作用域）**：用户附言即表达"据附言调整"意图；模型据附言重新发起的越权调用由 grant-next 自动放行一次，使整次交互**只弹一次审批窗**。授权严格限定在附言发生的**当前回合**内：`turn/end` 时清空，且离开附言调整步（下一步无 user 消息）也清空——杜绝跨回合/跨场景的误放行。
 
 ## 3. 关键契约（均已在本机核对源码）
 
@@ -63,7 +63,8 @@ conversation.composer 链 priority:0（内置面板 priority:1）→ 本插件�
   2. 否则 `await next()` 委托内置应答器，观察 outcome。
   3. `rejected`/`cancelled` → `rejected.add(agent.id)`。
   4. 若 outcome 为 `allowed-once`/`rejected` 且 `agent.inbox.hasPending`（附言已 steer）→ `grantNext.add(agent.id)`。
-- `ctx.on('agent/pre-step', handler)`：`await next()` 后若 `decision.kind === 'enter'` 且 agent 在 `rejected` 集内 → 清除标记；本步 `payload.messages` 含 role=`user` 消息（附言）则放行，否则 `{kind:'reject'}` 终止回合。
+- `ctx.on('agent/pre-step', handler)`：`await next()` 后若 `decision.kind === 'enter'` 且 agent 在 `rejected` 集内 → 清除标记；本步 `payload.messages` 含 role=`user` 消息（附言）则放行，否则 `{kind:'reject'}` 终止回合。此外，若进入非附言步（本步无 user 消息）且 `grantNext` 未消费，立即清除。
+- `ctx.on('session/event', ...)`：`turn/end` 时清空该 session 的 `rejected` 与 `grantNext`——授权/拒绝状态不跨回合残留。
 
 时序要点：
 - 附言经 `session.prompt(…,'steer')` 注入 next-step，会在下一步被 claim 进 `payload.messages` → 守卫据此放行。
@@ -96,7 +97,7 @@ conversation.composer 链 priority:0（内置面板 priority:1）→ 本插件�
 
 ## 8. 已知边界与权衡
 
-- **grant-next 是一次性授权**：只放行紧随其后的那一次越权调用；用户附言后若模型未立即越权调整，该授权会残留到下一次越权（放行一次）。风险可控（放行一次、且源于用户主动附言），如需更严可加 turn 号校验。
+- **grant-next 是一次性授权，回合作用域**：只放行附言后紧接着的那一次越权调用；`turn/end` 或离开附言调整步时即作废，不会跨回合/跨场景残留。源于用户主动附言，风险可控。
 - **允许+附言时原命令先执行**：审批语义是"批准本次调用"，附言无法改写已定参数，故原命令（旧参数）会先执行，模型再据附言自动修正（grant-next 放行）。若要求"完全跳过旧参数执行"，需上游支持改参数后执行。
 - 审批面板标题用 `reason`（或"工具 X 请求越权执行"），内置面板的命令原文展示未复刻。
 - 无审批 UI（非 web 场景）时，应答链回退 `unavailable`，行为与现状一致。
