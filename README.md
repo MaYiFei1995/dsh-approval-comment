@@ -38,17 +38,28 @@ DSH（DeepSeek Harness）Web 审批增强插件：**无感替代内置审批窗�
 
 ### 方式一：GitHub Release（远程，推荐）
 
-1. 在仓库 Releases 新建版本（如 tag `v0.1.0`），把 `npm pack` 产出的 `.tgz` 作为资产上传。
-2. 目标设备执行：
+1. 在仓库 [Releases](https://github.com/MaYiFei1995/dsh-approval-comment/releases) 发布 `dsh-approval-comment-0.1.0.tgz`（`npm pack` 产物）后，目标设备执行：
 
 ```powershell
-dsh plugin --profile web add https://github.com/<owner>/<repo>/releases/download/v0.1.0/dsh-approval-comment-0.1.0.tgz
+dsh plugin --profile web add https://github.com/MaYiFei1995/dsh-approval-comment/releases/download/v0.1.0/dsh-approval-comment-0.1.0.tgz
 ```
 
-### 方式二：git 源
+### 方式二：tgz 本地文件
+
+先从 GitHub Release 下载 `.tgz`（或本机 `npm pack` 生成），再用本地路径安装：
 
 ```powershell
-dsh plugin --profile web add git+https://github.com/<owner>/<repo>.git
+# 绝对路径
+dsh plugin --profile web add C:\path\to\dsh-approval-comment-0.1.0.tgz
+
+# 相对路径（锚定到执行命令的目录）
+dsh plugin --profile web add ./dsh-approval-comment-0.1.0.tgz
+```
+
+### 方式三：git 源
+
+```powershell
+dsh plugin --profile web add git+https://github.com/MaYiFei1995/dsh-approval-comment.git
 ```
 
 > git 源会运行 prepare 脚本，pnpm 默认拦截；需按 pnpm 提示把包名加入 profile 的
@@ -66,7 +77,7 @@ dsh --profile web --dump-config   # 应能看到 approval-comment 行
 dsh plugin --profile web remove dsh-approval-comment
 ```
 
-卸载后重启 `dsh web` 生效；可用 `dsh --profile web --dump-config` 确认 `approval-comment` 行已移除。若曾从 GitHub Release 安装，删除 profile 里 `package.json` 对应的依赖条目即可（`dsh plugin remove` 会一并清理）。
+卸载后重启 `dsh web` 生效；可用 `dsh --profile web --dump-config` 确认 `approval-comment` 行已移除。若曾从 GitHub Release / tgz 安装，删除 profile 里 `package.json` 对应的依赖条目即可（`dsh plugin remove` 会一并清理）。
 
 ## 工作原理
 
